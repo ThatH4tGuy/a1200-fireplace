@@ -31,3 +31,11 @@ picture:
         .incbin "picture.bin"
 palette:
         .incbin "palette.bin"
+        .if     SLEEPER_STEPS
+sleeper:
+        .incbin "sleeper.bin"
+        .endif
+        .if     SKY_HEIGHT
+sky:
+        .incbin "sky.bin"
+        .endif

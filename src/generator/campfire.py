@@ -8,6 +8,7 @@ from functools import lru_cache
 import numpy as np
 
 import camp
+import shore
 import trees
 from animals import HEAD
 from camp import EYE_DISTANCE, GROUND, HORIZON, VANISHING_X
@@ -19,12 +20,18 @@ from screen import COLUMN, FIRE_HEIGHT, FIRE_WIDTH, FIRE_X, FIRE_Y, HEIGHT, ORIG
 FLAMES = Shape(seed=17, height=0.59, width=0.295, hearth=175.0,
                wood=(136.0, 40.0, 0.45), lick=(128.0, 40.0, 0.25))
 CALMNESS = 0.16                 # see palette.py
+SKY_CALMNESS = 0.02
+DUSK = -10, 18, 62              # heights of the dark blue, the blue and the dusk
 SPARKS = (112, 64, 118)         # born between these columns of the fire area, and in this row
+RUMBLE_VOLUME = 1               # of the background sound, up to 64
 
 SHORE, BANK = 104.0, 152.0      # rows of the far and the near side of the lake, more or less
 MOON_X, MOON_Y, MOON_RADIUS = 92.0, 22.0, 17.0
 FUJI_X, FUJI_TOP, FUJI_HEIGHT = 204.0, 40.0, 64.0
-VILLAGE = ((111, 1.0), (115, 0.6), (122, 0.8), (217, 0.8), (222, 0.5), (234, 1.0), (239, 0.6), (250, 0.8))
+# Lights on the far shore: the first belongs to the pagoda, the others to the town
+VILLAGE = ((79, 0.9), (215, 0.7), (229, 0.9), (243, 0.7), (257, 0.7))
+TOWN = 206.0, 267.0             # from here to there
+PAGODA_X = VILLAGE[0][0]
 WINDOW_LIGHT = (255, 190, 90)
 WOOD_LIGHT = 0.95               # the wood is darker, so that its embers stand out
 FIRELIGHT = 1.7                 # how bright the fire makes everything around it
@@ -79,6 +86,7 @@ def paint():
     _find_stars(picture, solid)
     _paint_grass(picture, 78, 140, 420, 2)
     _lake['still'] = distance
+    _sky['open'] &= (picture.still == distance).all(-1)
     _lake['open'] = (picture.still == distance).all(-1) & (np.abs(X - FUJI_X) < 80) & (Y > _far_shore() + 2)
     picture.still *= _edges()[..., None]
     return picture, solid
@@ -103,21 +111,26 @@ def _reach_of_light(brightness):
 def _paint_distance():
     """Sky, moon, Mount Fuji and the far shore."""
     height = Y + 1.5 * noise(X / 60, Y / 8, 40)
-    light = gradient(height, (-17, seen(2, 3, 14)), (15, seen(8, 12, 44)), (50, seen(28, 38, 98)),
-                     (80, seen(66, 74, 148)), (98, seen(120, 108, 172)), (106, seen(150, 122, 170)))
+    dark, blue, dusk = DUSK
+    stops = ((-17, seen(2, 3, 14)), (dark, seen(8, 12, 44)), (blue, seen(28, 38, 98)),
+             (dusk, seen(66, 74, 148)), (98, seen(120, 108, 172)), (106, seen(150, 122, 170)))
+    # Even steps for the eye: in even steps of light, the dark blue would end with an edge
+    light = gradient(height, *((place, light ** (1 / 2.2)) for place, light in stops)) ** 2.2
 
     random = np.random.default_rng(8)                       # stars
     for _ in range(110):
-        row, column = int(105 * random.random() ** 1.5), random.integers(30, 322)
+        row, column = int(105 * random.random() ** 1.5), random.integers(30, WIDTH - 30)
         strength = random.random() ** 2.5 * (1 - row / 125)
         light[row, column] += seen(236, 236, 255) * (0.10 + 0.9 * strength)
 
     from_moon = np.hypot(X - MOON_X, Y - MOON_Y)
-    light += seen(120, 136, 190)[None, None] * (0.42 * np.exp(-np.maximum(from_moon - MOON_RADIUS, 0) / 13))[..., None]
+    reach = np.array([9.5, 10.5, 14])                       # the sky is so dark that a grey glow would look brown
+    light += seen(120, 136, 190)[None, None] * (0.42 * np.exp(-np.maximum(from_moon - MOON_RADIUS, 0)[..., None] / reach))
     clouds = noise(X / 46, Y / 6.0, 41) + 0.5 * noise(X / 20, Y / 3.0, 42)
     clouds = smooth(0.18, 0.85, clouds) * smooth(30, 60, Y) * smooth(104, 84, Y)
     light = light * (1 - 0.35 * clouds[..., None]) + 0.35 * clouds[..., None] * seen(168, 150, 196)
 
+    before = light.copy()
     _paint_moon(light, from_moon)
     _paint_fuji(light)
 
@@ -130,14 +143,32 @@ def _paint_distance():
         for left in np.arange(0, 322, 2.6 + number):
             middle, tall = left + random.uniform(-1, 1), size * random.uniform(0.5, 1.15) * (1 + 0.5 * number * (smooth(250, 290, left) + smooth(96, 50, left)))
             slope = 2.4 + 0.6 * number
+            if TOWN[0] < left < TOWN[1] and random.random() < (0.6, 0.93)[number]:
+                continue                                        # houses stand here
             top = np.minimum(top, base - tall + np.abs(x - middle) * slope)
         cover = smooth(-0.5, 0.5, Y - np.minimum(top, base - 2)[None]) * (Y < _far_shore() + 1)
         light = light * (1 - cover[..., None]) + seen(*colour) * cover[..., None]
 
+    _paint_buildings(light)
+    _sky['open'] = (light == before).all(-1) & (Y < SHORE)
     for x, strength in VILLAGE:
-        spot = np.exp(-(((X - x) / 0.9) ** 2 + ((Y - 101.5) / 0.9) ** 2))
-        light += seen(*WINDOW_LIGHT) * strength * (1.5 * spot + 0.10 * np.exp(-np.hypot(X - x, Y - 101.5) / 3))[..., None]
+        light += seen(*WINDOW_LIGHT) * strength * (0.10 * np.exp(-np.hypot(X - x, Y - 101.5) / 3))[..., None]
     return light
+
+
+def _paint_buildings(light):
+    """Silhouettes on the far shore, see shore.py."""
+    ground = (_far_shore()[0] * SCALE + ORIGIN_Y).astype(int)
+    column, first, last = (int((x - 160) * SCALE + ORIGIN_X) for x in (PAGODA_X, *TOWN))
+    window = seen(*WINDOW_LIGHT)
+    shore.paint_pagoda(light, column, ground[column] - 4, {
+        '#': seen(8, 9, 22), '-': seen(62, 70, 122), 'r': seen(74, 24, 28), 'o': window})
+    shore.paint_town(light, first, last, ground, (
+        (6, seen(50, 52, 96), seen(33, 36, 74), seen(70, 74, 126)),
+        (2, seen(30, 32, 62), seen(9, 11, 26), seen(66, 72, 122))), window)
+    for x, strength in VILLAGE[1:]:                             # the brightest windows of the town
+        row, column = int(101.5 * SCALE + ORIGIN_Y), int((x - 160) * SCALE + ORIGIN_X)
+        light[row:row + 2, column:column + 2] = window * strength
 
 
 def _paint_headlands(light):
@@ -443,9 +474,29 @@ def importance():
     weight[(np.abs(X - 160) > 80) & (Y < 75) | (Y < 8)] = 1.6           # leaves
     for x, y, radius_x, radius_y, strength in ((MOON_X, MOON_Y, 18, 18, 2.0), (69, 184, 26, 15, 110.0),
                                                (249, 188, 22, 11, 16.0), (160, 152, 46, 36, 3.0),
-                                               (204, 62, 40, 24, 1.6), (247, 38, 12, 17, 6.0)):
+                                               (204, 62, 40, 24, 1.6), (160 + camp.OWL[0], 38, 12, 17, 6.0),
+                                               (PAGODA_X, 88, 11, 17, 4.0),
+                                               (sum(TOWN) / 2, 98, (TOWN[1] - TOWN[0]) / 2 + 2, 8, 4.0)):
         weight[((X - x) / radius_x) ** 2 + ((Y - y) / radius_y) ** 2 < 1] = strength
+
+    # More blues for the upper sky, but not at the cost of the others
+    def inside(x, y, radius_x, radius_y):
+        return ((X - x) / radius_x) ** 2 + ((Y - y) / radius_y) ** 2 < 1
+    limb = (X > 225) & (X < 290) & (Y > 52) & (Y < 76) & ~_sky['open']
+    for place, more in ((_sky['open'] & (ROW < 92), 1.8), (inside(69, 184, 26, 15), 4.8),
+                        (inside(160 + camp.OWL[0], 38, 12, 17), 3), (limb, 3), (inside(MOON_X, MOON_Y, 17, 17), 6)):
+        weight[place] *= more
     return weight * (0.35 + 0.65 * smooth(152, 128, np.abs(X - 160)))
+
+
+def calmness():
+    """See palette.py. The sky needs smooth transitions."""
+    return np.where(_sky['open'], SKY_CALMNESS, CALMNESS)
+
+
+def only_blue():
+    """Where dark colours have to be blue."""
+    return _sky['open']
 
 
 def without_red():
@@ -475,8 +526,46 @@ def stars():
     return sorted(_stars)
 
 
+_sky = {}                       # where nothing covers it
 _lake = {}                      # what it reflects, how it looks in the picture, where nothing covers it
 WAVES = 5                       # how often they rise and fall in the loop
+
+
+def sky():
+    """Where shooting stars can be seen."""
+    return _sky['open']
+
+
+FOX_BACK = 53.0, 166.0          # where it rises most: column and row
+BREATHS = 8                     # how many pictures from breathing out to breathing in
+RISE = 1.6                      # pixels
+
+
+def sleeper():
+    """Where the fox breathes, and the numbers of the pictures one after the other, each for 80 ms."""
+    in_, out = np.linspace(0, 1, 23), np.linspace(1, 0, 27)
+    curve = np.concatenate([in_, out, np.zeros(12)])
+    steps = np.rint((0.5 - 0.5 * np.cos(np.pi * curve)) * (BREATHS - 1)).astype(int)
+    rows, columns = np.where(_rise() > 0.01)
+    area = np.zeros(X.shape, bool)
+    area[rows.min():rows.max() + 1, columns.min():columns.max() + 1] = True
+    return area, steps.tolist()
+
+
+def _rise():
+    """How far every place goes up with the breath, 0 to 1. The head rests on the ground."""
+    across, down = X - FOX_BACK[0], Y - FOX_BACK[1]
+    return (smooth(-17, -5, across) * smooth(17, 5, across)
+            * np.where(down > 0, smooth(21, 2, down), smooth(-9, -2, down)))
+
+
+def breathe(pictures, breath):
+    """All light levels of the picture, with the fox at some point of its breath."""
+    row = ROW + _rise() * RISE * breath / (BREATHS - 1)         # what is seen here comes from below
+    start = np.floor(row).astype(int)
+    t = (row - start)[..., None]
+    a, b, c, d = (pictures[:, np.clip(start + step, 0, HEIGHT - 1), COLUMN] for step in (-1, 0, 1, 2))
+    return np.clip(b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))), 0, 1)
 
 
 def moving_water():

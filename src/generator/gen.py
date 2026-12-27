@@ -71,14 +71,54 @@ def palette_words(colours):
     return np.stack([word(colours >> 4), word(colours & 15)], -1).astype('>u2').tobytes()
 
 
+def to_bitmap(pixels):
+    """The picture, or something of the same size, with the columns that nobody can see."""
+    bitmap = np.zeros((HEIGHT, BITMAP_WIDTH), np.uint8)
+    bitmap[:, BITMAP_LEFT:BITMAP_LEFT + WIDTH] = pixels
+    return bitmap
+
+
+def write_sleeper(scene, pictures, pixels, choose, build):
+    """The part of the picture that breathes, at every point of a breath, in whole longwords. See sleeper.i."""
+    if scene.sleeper() is None:
+        return dict(SLEEPER_STEPS=0)
+    area, steps = scene.sleeper()
+    rows, columns = np.where(to_bitmap(area))
+    top, height = rows.min(), np.ptp(rows) + 1
+    left, right = columns.min() // 32, columns.max() // 32 + 1
+    data = b''
+    for number in range(max(steps) + 1):
+        breath = pixels.copy()
+        breath[area] = choose(scene.breathe(pictures, number), area)
+        assert number or (breath == pixels).all()               # breathing out is the picture itself
+        data += to_planes(to_bitmap(breath)[top:top + height, left * 32:right * 32], BACKGROUND_PLANES).tobytes()
+    (build / 'sleeper.bin').write_bytes(data)
+    (build / 'steps.bin').write_bytes(bytes(steps))
+    return dict(SLEEPER_STEPS=len(steps), SLEEPER_LONGS=right - left, SLEEPER_HEIGHT=height,
+                SLEEPER_OFFSET=top * BITMAP_WIDTH // 8 + left * 4)
+
+
+def write_sky(scene, colours, build):
+    """Where shooting stars can be seen, a bit for every pixel, and their colours. See shooting.i."""
+    if scene.sky() is None:
+        return 0
+    sky = to_bitmap(scene.sky())
+    height = np.where(sky.any(1))[0].max() + 1
+    (build / 'sky.bin').write_bytes(np.packbits(sky[:height], axis=1).tobytes())
+    # The colours of the picture that fit best, from the head to the end of the tail
+    wanted = np.array([(255, 255, 250), (190, 196, 235), (120, 126, 190), (78, 82, 146)]) / 255
+    (build / 'tail.bin').write_bytes(bytes(((colours.mean(0) - colour) ** 2).sum(-1).argmin() for colour in wanted))
+    return height
+
+
 def main():
     name, scene, build = sys.argv[1], SCENES[sys.argv[1]], Path(sys.argv[2])
     build.mkdir(parents=True, exist_ok=True)
 
     picture, pile = scene.paint()
-    pixels, colours = palette.quantise(np.stack(
-        [picture.at(level / (LIGHT_LEVELS - 1)) for level in range(LIGHT_LEVELS)]), scene.importance(), scene.CALMNESS,
-        scene.without_red())
+    pictures = np.stack([picture.at(level / (LIGHT_LEVELS - 1)) for level in range(LIGHT_LEVELS)])
+    pixels, colours, choose = palette.quantise(pictures, scene.importance(), scene.calmness(), scene.without_red(),
+                                               scene.only_blue())
     moving = scene.moving_water()
     partner = None if moving is None else shimmer.partners(pixels, colours, moving)
     all_colours = palette.full_palette(colours, partner)
@@ -92,9 +132,10 @@ def main():
                   for number, frame in enumerate(frames)]
     light = light_levels(np.array(brightness))
 
-    bitmap = np.zeros((HEIGHT, BITMAP_WIDTH), np.uint8)
-    bitmap[:, BITMAP_LEFT:BITMAP_LEFT + WIDTH] = pixels
+    bitmap = to_bitmap(pixels)
     (build / 'picture.bin').write_bytes(to_planes(bitmap, BACKGROUND_PLANES).tobytes())
+    sleeper = write_sleeper(scene, pictures, pixels, choose, build)
+    sky_height = write_sky(scene, colours, build)
     (build / 'palette.bin').write_bytes(palette_words(all_colours))
     (build / 'light.bin').write_bytes(light.tobytes())
 
@@ -132,10 +173,12 @@ def main():
 
     spark_left, spark_spread, spark_row = scene.SPARKS
     settings = dict(
+        RUMBLE_VOLUME=scene.RUMBLE_VOLUME,
         SCREEN_WIDTH=WIDTH, SCREEN_HEIGHT=HEIGHT, BITMAP_BYTES=BITMAP_WIDTH // 8,
         BITMAP_LEFT=BITMAP_LEFT, PICTURE_PLANES=BACKGROUND_PLANES, FIRE_PLANES=FIRE_PLANES,
         FIRE_X=FIRE_X + BITMAP_LEFT, FIRE_Y=FIRE_Y, FIRE_BYTES=FIRE_WIDTH // 8,
         FIRE_HEIGHT=FIRE_HEIGHT, FRAME_COUNT=FRAMES, LIGHT_LEVELS=LIGHT_LEVELS,
+        **sleeper, SKY_HEIGHT=sky_height,
         SPARK_LEFT=spark_left, SPARK_SPREAD=spark_spread, SPARK_ROW=spark_row, STAR_COUNT=len(stars),
         RUMBLE_PERIOD=sound.RUMBLE_PERIOD, CRACKLE_PERIOD=sound.CRACKLE_PERIOD,
         CRACKLE_PERIOD_SPREAD=sound.CRACKLE_PERIOD_SPREAD,

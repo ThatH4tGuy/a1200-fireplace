@@ -3,8 +3,8 @@
 | ============================================================================
 |  Needs AGA and a 68020. Assembled with GNU as, see the Makefile.
 |
-|  The screen has 8 bitplanes. Planes 1-5 hold the picture and never change,
-|  planes 6-8 hold the heat of the fire. The palette contains every mix of a
+|  The screen has 8 bitplanes. Planes 1-5 hold the picture, which hardly ever
+|  changes, planes 6-8 hold the heat of the fire. The palette contains every mix of a
 |  colour of the picture and a heat, so the flames are translucent, and there
 |  is one palette for every brightness of the room.
 |
@@ -41,6 +41,12 @@ main_loop:
         .if     STAR_COUNT
         bsr     twinkle
         .endif
+        .if     SLEEPER_STEPS
+        bsr     breathe
+        .endif
+        .if     SKY_HEIGHT
+        bsr     move_shooting_star
+        .endif
         .ifdef  TIMING
         bsr     show_timing
         .endif
@@ -76,6 +82,12 @@ main_loop:
         .include "sparks.i"
         .if     STAR_COUNT
         .include "stars.i"
+        .endif
+        .if     SLEEPER_STEPS
+        .include "sleeper.i"
+        .endif
+        .if     SKY_HEIGHT
+        .include "shooting.i"
         .endif
         .include "video.i"
         .include "interrupt.i"

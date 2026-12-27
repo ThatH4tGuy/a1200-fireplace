@@ -212,6 +212,12 @@ main_loop:
         .if     STAR_COUNT
         bsr     twinkle
         .endif
+        .if     SLEEPER_STEPS
+        bsr     breathe
+        .endif
+        .if     SKY_HEIGHT
+        bsr     move_shooting_star
+        .endif
         .ifdef  TIMING
         lea     CUSTOM,a6
         bsr     show_timing
@@ -704,6 +710,12 @@ audio_name:
         .include "sparks.i"
         .if     STAR_COUNT
         .include "stars.i"
+        .endif
+        .if     SLEEPER_STEPS
+        .include "sleeper.i"
+        .endif
+        .if     SKY_HEIGHT
+        .include "shooting.i"
         .endif
         .include "sound.i"
         .ifdef  TIMING

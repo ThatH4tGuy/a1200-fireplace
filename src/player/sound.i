@@ -1,7 +1,6 @@
 | ============================================================================
 |  Sound of the fire. a5: variables, a6: CUSTOM
 | ============================================================================
-        .equ    RUMBLE_VOLUME, 8
         .equ    BED_VOLUME, 6           | up to 15 more
         .equ    SNAP_VOLUME, 18         | up to 62 more, but 64 is the limit
 

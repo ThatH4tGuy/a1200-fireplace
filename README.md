@@ -6,7 +6,7 @@ A cosy fire for a stock Amiga 1200: AGA, 68020, 2 MB of chip memory, nothing els
 
 ![Fireplace](docs/inside.gif)
 
-**Campfire:** a mountain lake with Mount Fuji below red maples, a sleeping fox and an owl.
+**Campfire:** a mountain lake with Mount Fuji below red maples, a pagoda and a small town on the far shore, an owl and a fox that breathes in its sleep. With some patience, you can see a shooting star.
 
 ![Campfire](docs/campfire.gif)
 
@@ -34,11 +34,13 @@ It needs Kickstart 3.0 or newer. On a machine without AGA it ends without doing 
 
 ## How it works
 
-- **Translucent flames.** The screen has 8 bitplanes. Five hold the picture (32 colours), three hold the heat of the fire (8 levels). The 256 colours of the palette are all mixes of a picture colour and a heat, so bricks shine through the flames, and only the three fire planes ever change.
+- **Translucent flames.** The screen has 8 bitplanes. Five hold the picture (32 colours), three hold the heat of the fire (8 levels). The 256 colours of the palette are all mixes of a picture colour and a heat, so bricks shine through the flames. The fire only changes its three planes.
 - **Firelight.** There are 16 versions of the palette, from a low to a high fire, each a copper list of its own. Every field the light moves one step towards the brightness of the current flames. The picture is painted at all 16 levels, and its 32 colours are chosen so that they fit at all of them. Towards the edges everything fades to black, and the dark comes closer when the fire is low.
 - **Flames.** Simulated on the PC with the formulas of the C64 version: 95 frames, 25 per second. The 68020 unpacks them from a simple format with two bits per longword.
 - **Solid things** like the firewood, the grate, stones, trees and animals are modelled in 3D and rendered on the PC with light and shadows from the flames and the coals. Flames burn behind the front logs, and embers glow in the cracks of the charcoal.
 - **Moonlight.** The campfire has a second light that does not follow the flames: sky, lake and mountain keep their brightness while the meadow flickers. The owl blinks and the moon glitters on the lake with colours of the fire planes, so they cost no time. The reflection of Mount Fuji moves with the waves: over the colours of the water, the lowest heat of the flames, which nobody would see there, means "show the other colour", so snow turns into water and back. Some stars go out for a moment, at random times that the Amiga chooses.
+- **The fox** is there eight times, from breathing out to breathing in: 64 x 33 pixels that are copied into the picture while it sleeps.
+- **Shooting stars** are always different, and there is one every 20 to 60 seconds. The colours of the fire would be too warm for them, so they are drawn into the planes of the picture, with a map of the places where the sky is open. Every pixel changes only once per frame, so nothing flickers.
 - **Sparks** are calculated on the Amiga and drawn into the fire planes. They never repeat, and a loud snap throws a burst of them.
 - **Sound.** Two loops of dark rumble with different lengths, one per side. Above it five beds of quiet crackling and three loud snaps are played at random times, pitches and volumes. Every crackle is a burst of noise of a few milliseconds without any pitch, modelled on measurements of a real fire.
 - **Overscan.** 352 x 272 pixels (352 x 240 with NTSC), with 64 bit fetches.
@@ -73,7 +75,7 @@ src/generator/      Python: makes pictures, flames and sound
   inside.py         the scene Fireplace; grate.py: its fire
   shimmer.py        moving reflections on water
   campfire.py       the scene Campfire; camp.py, animals.py: its solid things,
-                    trees.py: the maples
+                    trees.py: the maples, shore.py: the pagoda and the town
   flames.py         simulates the fire
   palette.py        picks the 32 colours and mixes them with the fire
   sound.py          rumble and crackles
@@ -87,6 +89,8 @@ src/player/         68020 assembler (GNU syntax)
   unpack.i          unpacks a frame of the fire
   sparks.i          sparks
   stars.i           stars that blink
+  shooting.i        shooting stars
+  sleeper.i         the fox that breathes
   video.i           PAL and NTSC
   interrupt.i       light, keyboard
   sound.i           rumble and crackles

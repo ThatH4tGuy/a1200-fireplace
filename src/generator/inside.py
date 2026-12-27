@@ -24,8 +24,8 @@ WOOD_LIGHT = 0.68               # the wood is darker than its lamps make it; not
 FIRELIGHT = np.array([1.0, 0.50, 0.17])
 
 FLAMES = Shape()
-CALMNESS = 0.035                # see palette.py
 SPARKS = (80, 128, 100)         # born between these columns of the fire area, and in this row
+RUMBLE_VOLUME = 3               # of the background sound, up to 64
 
 
 def _reach_of_light(brightness):
@@ -49,8 +49,28 @@ def paint():
     return picture, pile
 
 
+def calmness():
+    """See palette.py."""
+    return 0.035
+
+
+def only_blue():
+    """Nowhere."""
+    return None
+
+
 def without_red():
     """Red is welcome everywhere."""
+    return None
+
+
+def sleeper():
+    """Nobody is here."""
+    return None
+
+
+def sky():
+    """It can not be seen."""
     return None
 
 

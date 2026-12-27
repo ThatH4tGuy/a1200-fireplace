@@ -19,6 +19,19 @@
         .equ    SPARK_LIFE, 16          | frames; 0: waits to be born
         .equ    SPARK_SIZE, 18
 
+        .equ    SHOOT_WAIT, 0           | frames until the next one, 0: not decided yet
+        .equ    SHOOT_LIFE, 2           | frames until its head is gone; 0: there is none
+        .equ    SHOOT_AGE, 4            | frames
+        .equ    SHOOT_LENGTH, 6         | of the tail, in pixels
+        .equ    SHOOT_SPEED, 8          | pixels per frame, to the side
+        .equ    SHOOT_STEP, 10          | 1 to the right, -1 to the left
+        .equ    SHOOT_SLOPE, 12         | 16.16 lines per pixel
+        .equ    SHOOT_X, 16             | where it lit up
+        .equ    SHOOT_Y, 18
+        .equ    SHOOT_ENDS, 20          | words: how far behind the head the first three colours end
+        .equ    SHOOT_OLD_TAIL, 26      | the pixel of the way at the end of the tail that is drawn
+        .equ    SHOOT_SIZE, 28
+
         .equ    CRACKLE_WAIT, 0         | fields until the next one
         .equ    CRACKLE_STATE_SIZE, 2
 
@@ -72,6 +85,13 @@ muted:          .struct .+1
 crackles:       .struct .+2*CRACKLE_STATE_SIZE
 sparks:         .struct .+SPARK_COUNT*SPARK_SIZE
 stars:          .struct .+STAR_COUNT*2  | see stars.i
+        .if     SLEEPER_STEPS
+breath:         .struct .+2             | see sleeper.i
+breath_shown:   .struct .+2
+        .endif
+        .if     SKY_HEIGHT
+shooting_star:  .struct .+SHOOT_SIZE    | see shooting.i
+        .endif
 VARIABLES_SIZE:
 
         .section .bss
